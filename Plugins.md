@@ -1,0 +1,257 @@
+## Table of Contents
+
+- [Status Helpers](#status-helpers)
+- [Context](#context)
+- [Sentry](#sentry)
+- [Caching](#caching)
+- [Assertions](#assertions)
+- [Rescue](#rescue)
+
+## Status Helpers
+
+Allows you to define helper methods used to immediately and explicitly assign command execution status and, optionally, result. Also allow you to define success aliases.
+
+### Usage
+
+```rb
+class Todos::Update < Excom::Command
+  use :status_helpers, success: [:ok], failure: [:unprocessable_entity]
+  args :todo, :params
+
+  def run
+    if todo.update(params)
+      ok todo.as_json
+    else
+      unprocessable_entity todo.errors
+    end
+  end
+end
+
+command = Todos::Update.new(todo, params)
+# in case of valid params:
+command.execute.success? # => true
+command.status # => :ok
+command.result # => {'id' => 1, ...}
+```
+
+To use globally:
+
+```rb
+Excom::Command.use :status_helpers,
+  success: [:ok, :no_content],
+  failure: [:anuathorized, :unprocessable_entity]
+```
+
+## Context
+
+Allows you to set an execution context for the duration of a block that will be available to any command that uses this plugin via `context` method.
+
+### Usage
+
+To provide a context, use `Excom.with_context` method:
+
+```rb
+# application_controller.rb
+around_action :with_context
+
+def with_context
+  Excom.with_context(user: current_user) do
+    yield
+  end
+end
+```
+
+And use context in your commands:
+
+```rb
+class Posts::Archive < Excom::Command
+  use :context
+  args :post
+
+  def run
+    post.update(archived: true, archived_by: context[:user])
+  end
+end
+```
+
+you can also set a local context for instantiated command:
+
+```
+command = Posts::Archive.new(post)
+command.context # => nil
+command_with_user = command.with_context(user: admin)
+command_with_user.context # => {:user => <User record>}
+# previous command remains untouched:
+command.context # => nil
+```
+
+To use globally:
+
+```rb
+Excom::Command.use :context
+```
+
+It is generally recommended to use [`Hashie::Mash`](https://github.com/intridea/hashie#mash) object as context for convenient access to it's content.
+
+### API
+
+#### Excom Methods
+
+`Excom.with_context(context, &block)` - sets command execution `context` for the duration of the block. If within that block `Excom.with_context` is called again, new context will be merged into previous one, if latter responds to `:merge`. Otherwise, new context replaces previous (for the duration of the block).
+
+#### Instance Methods
+
+- `context` - returns current execution context assigned by `Excom.with_context` method. If command has `local_context` defined (via `with_context` method), will return local context merged into global context, if possible.
+
+- `with_context(context)` - returns unexecuted copy of a command with `local_context` defined as passed `context`.
+
+## Sentry
+
+This plugin allows you to provide Sentry classes for commands that use this plugin. Each Sentry class hosts logic responsible for allowing or denying corresponding service's execution or related checks. Much like [pundit](https://github.com/elabs/pundit) Policies, but more. Where pundit governs only authorization logic, Excom's Sentries can deny execution with any reason you find appropriate.
+
+### Usage
+
+```rb
+class Posts::Destroy < Excom::Command
+  use :context
+  use :sentry
+  args :post
+
+  def run
+    post.destroy
+  end
+end
+
+class Posts::DestroySentry < Excom::Sentry
+  delegate :post, :context, to: :command
+  deny_with :unauthorized
+
+  def execute?
+    # only author can destroy a post
+    post.author_id == context[:user].id
+  end
+
+  deny_with :unprocessable_entity do
+    def execute?
+      # disallow to destroy posts that are older than 1 hour
+      (post.created_at + 1.hour).past?
+    end
+  end
+end
+
+command = Posts::Destroy.new(post)
+
+# if post doesn't belong to a user in context you will get:
+command.execute.success? # => false
+command.status # => :unauthorized
+
+# if post is too old you will get:
+command.execute.success? # => false
+command.status # => :unprocessable_entity
+```
+
+Your command object in this case also gets helper methods according to sentry definitions, for example:
+
+```rb
+command.can?(:execute) # => false
+command.why_cant(:execute) # => :unauthorized
+```
+
+All sentry's public methods ending with `?` can be used for such checks.
+
+It is highly recommended to use this plugin together with `:context` plugin.
+
+### Reusing Sentries and Serialization
+
+`Excom::Sentry` has `#sentry` instance method that can be used to instantiate a sentry object of other sentry class to reuse it's checks. This method accepts class or a symbol/string. In case of string/symbol class is inferred according to convention:
+
+```rb
+class ShowSentry < Excom::Sentry
+  allow :execute
+
+  def update?
+    sentry(:update).execute? # same as Posts::UpdatePoilicy.new(command).execute?
+  end
+
+  def something_else?
+    sentry(SomethingElseSentry).execute # instantiates SomethingElseSentry object
+  end
+end
+```
+
+`Excom::Sentry` also has `#to_hash` instance methods that will perform checks for all public methods ending with `?` and will return result hash:
+
+```rb
+class Posts::ShowSentry < Excom::Sentry
+  allow :execute
+
+  def update?
+    sentry(:update).execute?
+  end
+
+  def destroy?
+    sentry(:destroy).execute?
+  end
+end
+
+# ...
+command = Posts::Show.new(post)
+command.sentry.to_hash # => {
+#   "execute" => true,
+#   "update" => true,
+#   "destroy" => false
+# }
+```
+
+### API
+
+#### Plugin Options
+
+- `:class` - used to set sentry class for a command when plugin is used. Accepts sentry class itself or a string:
+```rb
+class MyCommand < Excom::Command
+  use :sentry, class: MySentry
+  # or:
+  # use :sentry, class: 'MySentry'
+end
+```
+
+#### Instance Methods
+
+- `can?(action)` - returns `true` if `action` is permitted by sentry. Returns `false` otherwise
+
+- `why_cant(action)` - returns sentry denial reason for that action. If action is permitted, returns `nil`.
+
+- `sentry` - returns Sentry instance
+
+#### Class Methods
+
+- sentry_class(klass) - can be used to set sentry class for a command that has been inherited from base command with specific sentry set:
+
+```rb
+class BaseCommand < Excom::Command
+  use :sentry, class: 'BaseSentry'
+end
+
+class ChildCommand < BaseCommand
+  sentry_class 'OtherSentry'
+end
+```
+
+### Sentry API
+
+#### Instance Methods
+
+- `denial_reason(action)` - returns denial reason for a given action. Returns `nil` if action is allowed
+
+- `sentry(klass)` - returns a sentry object of other Sentry class. `klass` can be Class, String or Symbol. See [Reusing Sentries](#reusing-sentries-and-serialization) section.
+
+- `to_hash` - returns a hash with keys corresponding to action names and values to result of allowance checks for this actions. See [Serialization](#reusing-sentries-and-serialization) section.
+
+#### Class Methods
+
+- `deny_with(reason)` - sets the denial reason with which all actions with failed checks will be denied. **If block is given**, sets passed denial reason only to action checks declared within this block. See [Usage](#usage-2) for example.
+
+- `allow(*actions)` - allows all specified actions
+
+- `deny(*actions, with: nil)` - denies all specified actions. If `with` is not nil, denies them with specified reason.
