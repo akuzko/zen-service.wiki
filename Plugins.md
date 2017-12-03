@@ -3,8 +3,8 @@
 - [Status Helpers](#status-helpers)
 - [Context](#context)
 - [Sentry](#sentry)
-- [Caching](#caching)
 - [Assertions](#assertions)
+- [Caching](#caching)
 - [Rescue](#rescue)
 
 ## Status Helpers
@@ -255,3 +255,103 @@ end
 - `allow(*actions)` - allows all specified actions
 
 - `deny(*actions, with: nil)` - denies all specified actions. If `with` is not nil, denies them with specified reason.
+
+## Assertions
+
+Provides `assert` method that can be used for different logic checks during command execution
+
+### Usage
+
+```rb
+class MyCommand < Excom::Command
+  use :assertions
+  args :foo
+
+  def run
+    result foo * 2
+    assert { foo > 4 }
+  end
+end
+
+command = MyCommand.new(2)
+command.execute.success? # => false
+command.status # => :failure
+```
+
+To use globally:
+
+```rb
+Excom::Command.use :assertions
+```
+
+### API
+
+#### Instance Methods
+
+- `assert(fail_with: self.fail_with, &block)` - yields a block. If block returns falsy value, fails with specified status, if present, or default failure status. If block passes, sets status to `:success` unless it was already set
+
+## Caching
+
+Simple plugin that will not re-execute service if it already has been executed, end will immediately return result.
+
+### Usage
+
+```rb
+class MyCommand < Excom::Command
+  use :caching
+
+  def run
+    result some_heavy_calculations
+  end
+end
+
+command = MyCommand.new
+command.execute # runs some heavy calculations
+command.execute # dos not run some heavy calculations
+```
+
+**NOTE:** If command is executed with a block, it will always be executed:
+
+```rb
+class MyCommand < Excom::Command
+  use :caching
+
+  def run
+    yield 2
+  end
+end
+
+command = MyCommand.new
+command.execute{ |n| n + 2 }.result # => 4
+command.execute{ |n| n + 3 }.result # => 5
+```
+
+## Rescue
+
+Provides `rescue` execution option. If set to `true`, any error occurred during command execution will not be raised outside.
+
+### Usage
+
+```rb
+class MyCommand < Excom::Command
+  use :rescue
+
+  def run
+    fail RuntimeError, 'oops'
+  end
+end
+
+command = MyCommand.new.execute
+command.success? # => false
+command.error? # => true
+command.status # => :error
+command.error # => #<RuntimeError: oops>
+```
+
+### API
+
+#### Instance Methods
+
+- `error` - returns error instance that was rescued during execution
+
+- `error?` - returns `true` if command's execution ended up with rescued exception.
