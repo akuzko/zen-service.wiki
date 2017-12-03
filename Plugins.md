@@ -7,6 +7,9 @@
 - [Caching](#caching)
 - [Rescue](#rescue)
 
+Excom is built with extensions in mind. Even core functionality is organized in plugins that are
+used in base `Excom::Command` class. Bellow you can read about optional functionality that is shipped with `Excom`.
+
 ## Status Helpers
 
 Allows you to define helper methods used to immediately and explicitly assign command execution status and, optionally, result. Also allow you to define success aliases.
