@@ -328,7 +328,7 @@ command.execute{ |n| n + 3 }.result # => 5
 
 ## Rescue
 
-Provides `rescue` execution option. If set to `true`, any error occurred during command execution will not be raised outside.
+Provides `:rescue` execution option. If set to `true`, any error occurred during command execution will not be raised outside.
 
 ### Usage
 
@@ -341,7 +341,7 @@ class MyCommand < Excom::Command
   end
 end
 
-command = MyCommand.new.execute
+command = MyCommand.new.execute(rescue: true)
 command.success? # => false
 command.error? # => true
 command.status # => :error
