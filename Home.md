@@ -180,9 +180,9 @@ Sure thing, it's better to call `.alias_success` method in class body during cla
 
 - `executed?` - returns `true` if command has already been executed
 
-- `status` - used as reader and writer. When called with no arguments returns current command `status`. Sets status with provided one if passed. See [Command Execution](Home#command-execution).
+- `status` - used as reader and writer. When called with no arguments returns current command `status`. Sets status with provided one if passed. See [Command Execution](#command-execution).
 
-- `result` - used as reader and writer. When called with no arguments returns current command `result`. Otherwise, assigns result according logic described in [Command Execution](Home#command-execution) section.
+- `result` - used as reader and writer. When called with no arguments returns current command `result`. Otherwise, assigns result according logic described in [Command Execution](#command-execution) section.
 
 - `success?` - returns `true` if command status is `:success` or matches one of success aliases defined by
 `.alias_success` class method.
@@ -203,7 +203,7 @@ extra arguments will result in `ArgumentError`. Also defines corresponding reade
 
 - `.opts(*opts_list)` - used to specify a list of options (keyword arguments) that can be passed  for command
 instantiation. Passing extra will result in `ArgumentError`, unless it is possible to resolve them
-according to args/opts [resolution logic](Home#a-note-on-args-and-opts-resolution)
+according to args/opts [resolution logic](#a-note-on-args-and-opts-resolution)
 
 - `.alias_success(*aliases)` - used to specify list of statuses that are treated as successful
 
