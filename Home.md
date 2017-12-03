@@ -93,7 +93,7 @@ command.result # => 5
 command.success? # => true
 ```
 
-- set only result (status is be inferred):
+- set only result (status is inferred):
 
 ```rb
 class MyCommand < Excom::Command
