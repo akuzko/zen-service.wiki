@@ -110,7 +110,7 @@ It is generally recommended to use [`Hashie::Mash`](https://github.com/intridea/
 
 ## Sentry
 
-This plugin allows you to provide Sentry classes for commands that use this plugin. Each Sentry class hosts logic responsible for allowing or denying corresponding service's execution or related checks. Much like [pundit](https://github.com/elabs/pundit) Policies, but more. Where pundit governs only authorization logic, Excom's Sentries can deny execution with any reason you find appropriate.
+This plugin allows you to provide Sentry classes for commands that use this plugin. Each Sentry class hosts logic responsible for allowing or denying corresponding command's execution or related checks. Much like [pundit](https://github.com/elabs/pundit) Policies, but more. Where pundit governs only authorization logic, Excom's Sentries can deny execution with any reason you find appropriate.
 
 ### Usage
 
@@ -295,7 +295,7 @@ Excom::Command.use :assertions
 
 ## Caching
 
-Simple plugin that will not re-execute service if it already has been executed, end will immediately return result.
+Simple plugin that will prevent re-execution of command if it already has been executed, and will immediately return result.
 
 ### Usage
 
