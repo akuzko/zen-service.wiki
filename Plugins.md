@@ -169,15 +169,17 @@ It is highly recommended to use this plugin together with `:context` plugin.
 `Excom::Sentry` has `#sentry` instance method that can be used to instantiate a sentry object of other sentry class to reuse it's checks. This method accepts class or a symbol/string. In case of string/symbol class is inferred according to convention:
 
 ```rb
-class ShowSentry < Excom::Sentry
-  allow :execute
+module Posts
+  class ShowSentry < Excom::Sentry
+    allow :execute
 
-  def update?
-    sentry(:update).execute? # same as Posts::UpdatePoilicy.new(command).execute?
-  end
+    def update?
+      sentry(:update).execute? # same as Posts::UpdatePoilicy.new(command).execute?
+    end
 
-  def something_else?
-    sentry(SomethingElseSentry).execute # instantiates SomethingElseSentry object
+    def something_else?
+      sentry(SomethingElseSentry).execute # instantiates SomethingElseSentry object
+    end
   end
 end
 ```
