@@ -171,6 +171,37 @@ command.success? # => true
 
 Sure thing, it's better to call `.alias_success` method in class body during class definition for better readability.
 
+### Execution Delegation
+
+You can use `~` method to delegate execution to another command, adopting both of it's resulting `status` and `result` values:
+
+```rb
+class Todos::Create < Excom::Command
+  opts :user, :params
+
+  def run
+    if (todo = user.todos.create(params))
+      result ok: todo.as_json
+    else
+      result unprocessable_entity: todo.errors
+    end
+  end
+end
+
+module Users
+  class Todos::Create < Excom::Command
+    use :context
+    delegate :user, to: :context
+
+    opts :params
+
+    def run
+      ~::Todos::Create.(user: user, params: params)
+    end
+  end
+end
+```
+
 ## Core API
 
 ### Instance Methods
