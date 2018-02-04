@@ -160,7 +160,10 @@ class Posts::DestroySentry < Excom::Sentry
     end
   end
 end
+```
 
+And then you may have:
+```rb
 command = Posts::Destroy.new(post)
 
 # if post doesn't belong to a user in context you will get:
