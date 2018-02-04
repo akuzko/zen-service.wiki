@@ -335,7 +335,7 @@ end
 
 command = MyCommand.new
 command.execute # runs some heavy calculations
-command.execute # dos not run some heavy calculations
+command.execute # does not run some heavy calculations
 ```
 
 **NOTE:** If command is executed with a block, it will always be executed:
