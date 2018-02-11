@@ -4,6 +4,7 @@
 - [Context](#context)
 - [Sentry](#sentry)
 - [Assertions](#assertions)
+- [Dry Types](#dry-types)
 - [Caching](#caching)
 - [Rescue](#rescue)
 
@@ -317,6 +318,48 @@ Excom::Command.use :assertions
 #### Instance Methods
 
 - `assert(fail_with: self.fail_with, &block)` - yields a block. If block returns falsy value, fails with specified status, if present, or default failure status. If block passes, sets status to `:success` unless it was already set
+
+## Dry Types
+
+Allows you to use [dry-types](http://dry-rb.org/gems/dry-types/) attributes instead of default arguments and options. On initialization command attributes are stored as instance of descendant of `Dry::Struct` class.
+Note that in case of using this plugin methods `.args`, `.opts`, `#with_args`, `#with_opts` are unavailable. In case `sentry` plugin is also used, all attribute readers are delegated to sentry as well, just like in case of default `args` and `opts`.
+
+### Usage
+
+```rb
+class MyCommand < Excom::Command
+  use :dry_types
+
+  constructor_type :schema
+
+  attribute :name, Types::Strict::String.default('John Doe')
+  attribute :age, Types::Strict::Int
+
+  def run
+    "#{name}, age #{age}"
+  end
+end
+```
+
+To use globally:
+
+```rb
+Excom::Command.use :dry_types
+```
+
+### API
+
+#### Class Methods
+
+- `constructor_type(type)` - delegates to `Dry::Struct.constructor_type`. See [Constructor Types](http://dry-rb.org/gems/dry-struct/#constructor-types) for details.
+
+- `attribute(name, type)` - delegates to `Dry::Struct.attribute`. See [Dry Struct documentation](http://dry-rb.org/gems/dry-struct/) for details.
+
+#### Instance Methods
+
+- `attributes` - returns `Dry::Struct` instance that represents command attributes.
+
+- `with_attributes(attrs)` - returns an unexecuted copy of the command with attributes that have passed `attrs` merged into.
 
 ## Caching
 
