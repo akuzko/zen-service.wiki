@@ -8,6 +8,7 @@
   - [Context](Plugins#context)
   - [Sentry](Plugins#sentry)
   - [Assertions](Plugins#assertions)
+  - [Dry Types](Plugins#dry-types)
   - [Caching](Plugins#caching)
   - [Rescue](Plugins#rescue)
 
