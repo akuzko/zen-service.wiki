@@ -4,200 +4,145 @@
   - [Usage](#usage)
   - [Core API](#core-api)
 - [Plugins](Plugins)
-  - [Status Helpers](Plugins#status-helpers)
-  - [Context](Plugins#context)
-  - [Sentry](Plugins#sentry)
   - [Assertions](Plugins#assertions)
-  - [Dry Types](Plugins#dry-types)
-  - [Caching](Plugins#caching)
+  - [Context](Plugins#context)
+  - [ExecutionCache](Plugins#execution-cache)
+  - [Policies](Plugins#policies)
   - [Rescue](Plugins#rescue)
+  - [Status](Plugins#status)
+  - [Validation](Plugins#validation)
 
 ## Usage
 
-### Instantiating command with arguments and options
+### Instantiating command with arguments
 
-Each `excom` command can be instantiated with optional arguments and options (named arguments). To specify list of available arguments and options use `.opts` and `.args` class methods. They will also generate corresponding reader methods, which can be overloaded in case you have such need:
+`Zen` services are initialized with _attributes_. To specify list of available attributes, use `attributes`
+class method. All attributes are optional during service initialization. It is possible to omit keys during
+initialization, and pass attributes as parameters - in this case attributes will be filled in correspondance
+to the order they were defined. However, you cannot pass more attributes than declared attributes list, as
+well as cannot pass single attribute multiple times (as parameter and as named attribute) or attributes that
+were not declared with `attributes` class method.
 
 ```rb
-class MyCommand < Excom::Command
-  args :foo
-  opts :bar, :baz
+class MyService < Zen::Service
+  attributes :foo, :bar
 
-  def run
+  def execute!
     # do something
   end
 
-  def baz
-    super || 3
+  def foo
+    super || 5
   end
 end
 
-c = MyCommand.new(1, bar: 2)
-c.foo # => 1
-c.bar # => 2
-c.baz # => 3
-```
+s1 = MyService.new
+s1.foo # => 5
+s1.bar # => nil
 
-### A Note on `args` and `opts` resolution
-
-Since in Ruby calling a method with a Hash as last argument is pretty much the same as calling a method with keyword arguments, sometimes it can bring a confusion: do you want to have a hash as a part of `args`, or are you trying to specify an `opts`?
-
-During instantiation, `Excom::Command` will use following logic: if last argument is a hash, and non all args were specified, all keys of that hash that were not declared as `opts` will go as hash object to `args`:
-
-```rb
-class MyCommand < Excom::Command
-  args :foo, :bar
-  opts :baz
-end
-
-command = MyCommand.new(1, baz: 2, bak: 3, bazbak: 4)
-command.foo # => 1
-command.bar # => {:bak => 3, bazbak: 4}
-command.baz # => 2
+s2 = MyService.new(6, bar: 2)
+s2.foo # => 6
+s2.bar # => 2
 ```
 
 ### Arguments/Options overriding
 
-To override arguments or options for an instantiated record, use `#with_args` and `#with_opts` methods. This methods return an unexecuted copy of original command:
+To override attributes for an instantiated service, use `#with_attributes` method. This methods return an unexecuted copy of original service:
 
 ```rb
-class MyCommand < Excom::Command
-  args :foo
-  opts :bar
+class MyService < Zen::Service
+  attributes :foo, :bar
 end
 
-c = MyCommand.new
-c.foo # => nil
-c.bar # => nil
-c2 = c.with_args(1).with_opts(bar: 2)
-c2.foo # => 1
-c2.bar # => 2
-c.foo # => nil - remains unchanged
+s1 = MyService.new(6, bar: 2)
+s1.foo # => 6
+s1.bar # => 2
+
+s2 = s2.with_attributes(foo: 1, bar: 3)
+s2.foo # => 1
+s2.bar # => 3
 ```
 
-### Command Execution
+### Service Execution
 
-The main purpose of every command is to be executed. When command is executed, it calls `run` method which you should define, and returns `self`. Upon execution command has `status` and optional, yet frequently used `result` which tell you how did execution go. Depending on situation, sometimes you need to set both status and result, sometimes you just need set a result or just status. That is why there are different ways to specify them:
+The main purpose of every service object is to be executed. When service is executed, it calls `execute!` method which you should define, and returns `self`. Upon execution service has `result` and responds to `success?` method, which tells how did execution go. Usually, successful execution means presence of truthy result. Some usage examples are as following
 
-- set both status and result explicitly:
+- Explicitly set execution result:
 
 ```rb
-class MyCommand < Excom::Command
-  def run
-    result success: 5
+class Users::Create < Zen::Service
+  attributes :params
+
+  def execute!
+    result { User.create(params }
+    send_invitation_email if success?
   end
 end
 
-command = MyCommand.new.execute
-command.status # => :success
-command.result # => 5
+service = Users::Create.new(params).execute
+command.result # => instance of User
 command.success? # => true
 ```
 
-- set only result (status is inferred):
+- When `result` method is not used, return value of `execute!` method is used as result. If the result has falsy value, execution will be considered as failure:
 
 ```rb
-class MyCommand < Excom::Command
-  def run
-    result 5
+class Users::Update < Zen::Service
+  attributes :user, :params
+
+  delegate :errors, to: :user
+
+  def execute!
+    user.update(params)
   end
 end
 
-command = MyCommand.new.execute
-command.status # => :success
-command.result # => 5
+service = Users::Update.new(user, params: params).execute
+service.result # => instance of User
+service.success? # => true
+
+other_service = Users::Update.new(user, params: invalid_params).execute
+other_service.result # => false
+other_service.success? # => false
+```
+
+- set only execution state by `success!` and `failure!` methods with no result:
+
+```rb
+class MyService < Zen::Service
+  def execute!
+    success!
+    do_something_that_returns_nil
+  end
+end
+
+service = MyService.new.execute
 command.success? # => true
 ```
-
-- if result has falsy value, execution status will be considered as failure:
-
-```rb
-class MyCommand < Excom::Command
-  def run
-    result nil
-  end
-end
-
-command = MyCommand.new.execute
-command.status # => :failure
-command.result # => nil
-command.success? # => false
-```
-
-- set only status
-
-```rb
-class MyCommand < Excom::Command
-  def run
-    status :success
-  end
-end
-
-command = MyCommand.new.execute
-command.status # => :success
-command.result # => nil
-command.success? # => true
-```
-
-- if no `status` nor `result` were called, those values are set based on `run` return value:
-
-```rb
-class MyCommand < Excom::Command
-  def run
-    5
-  end
-end
-
-command = MyCommand.new.execute
-command.status # => :success
-command.result # => 5
-command.success? # => true
-```
-
-Keep in mind that by default, unless success aliases are defined (via `.alias_success` method, or via `:status_helpers` plugin), any non-`:success` status will be considered as failed:
-
-```rb
-class MyCommand < Excom::Command
-  def run
-    result ok: 5
-  end
-end
-
-command = MyCommand.new.execute
-command.status # => :ok
-command.success? # => false
-MyCommand.alias_success :ok
-command.success? # => true
-```
-
-Sure thing, it's better to call `.alias_success` method in class body during class definition for better readability.
 
 ### Execution Delegation
 
-You can use `~` method to delegate execution to another command, adopting both of it's resulting `status` and `result` values:
+You can use `~` method to delegate execution to another service, adopting it's execution state:
 
 ```rb
-class Todos::Create < Excom::Command
-  opts :user, :params
+class Posts::Publish < Zen::Service
+  attributes :post, :publisher
 
-  def run
-    if (todo = user.todos.create(params))
-      result ok: todo.as_json
-    else
-      result unprocessable_entity: todo.errors
-    end
+  def execute!
+    post.update(published_by: publisher, published_at: Time.current)
   end
 end
 
-module Users
-  class Todos::Create < Excom::Command
+module Admin
+  class Posts::Publish < Zen::Service
     use :context
-    delegate :user, to: :context
 
-    opts :params
+    attributes :post
 
-    def run
-      ~::Todos::Create.(user: user, params: params)
+    delegate :current_admin, to: :context
+
+    def execute!
+      ~::Posts::Publish.(post, publisher: current_admin)
     end
   end
 end
@@ -207,49 +152,36 @@ end
 
 ### Instance Methods
 
-- `execute(*)` - executes a command and returns command itself, thus making possible expressions like
-`if command.execute.success?`. Internally, calls `#run` method. May be overloaded by plugins to provide additional options or modified behavior, but should always return command instance itself.
+- `execute(*)` - executes a service and returns service itself, thus making possible expressions like
+`if service.execute.success?`. Internally, calls `#execute!` method. May be overloaded by plugins to provide additional options or modified behavior, but should always return command instance itself.
 
-- `executed?` - returns `true` if command has already been executed
+- `executed?` - returns `true` if service has already been executed.
 
-- `status` - used as reader and writer. When called with no arguments returns current command `status`. Sets status with provided one if passed. See [Command Execution](#command-execution).
+- `result` - used as reader and writer. When called with no block returns current service `result`. When block is given, yields and assigns return value to `result`.
 
-- `result` - used as reader and writer. When called with no arguments returns current command `result`. Otherwise, assigns result according logic described in [Command Execution](#command-execution) section.
-
-- `success?` - returns `true` if command status is `:success` or matches one of success aliases defined by
-`.alias_success` class method.
+- `success?` - returns `true` if service has been successfully executed.
 
 - `failure?` - returns `!success?`
 
-- `failure!` - sets status to failed on, which is `:failure` by default. This value can be changed via
-`.fail_with` class method.
+- `success!(**opts) - sets execution status to "success", even if no result is present. Optional `opts` can be used by plugins to provide additional behavior.
 
-- `with_args(*args)` - returns an unexecuted copy of the command with `args` **replaced** by passed `args`
+- `failure!(**opts)` - same as `success!`, but sets execution state to "failure".
 
-- `with_opts(*opts)` - returns an unexecuted copy of the command with `opts` **merged** with passed `opts`
+- `with_attributes(attributes)` - returns an unexecuted copy of the command with `attributes` **replaced** by passed `attributes`
 
 ### ClassMethods
 
-- `.args(*args_list)` - used to specify list of arguments that can be passed for command instantiation. Passing
-extra arguments will result in `ArgumentError`. Also defines corresponding reader methods.
+- `.attributes(*attributes_list)` - used to specify list of attributes that can be passed for service instantiation. Passing
+extra attributes will result in `ArgumentError`. Also defines corresponding reader methods.
 
-- `.opts(*opts_list)` - used to specify a list of options (keyword arguments) that can be passed  for command
-instantiation. Passing extra will result in `ArgumentError`, unless it is possible to resolve them
-according to args/opts [resolution logic](#a-note-on-args-and-opts-resolution)
-
-- `.alias_success(*aliases)` - used to specify list of statuses that are treated as successful
-
-- `.fail_with(status)` - used to specify status which will be assigned when command's execution fails
-(e.g. by resolving `#result` method call, or via `#failure!` method call). Defaults to `:failure`
-
-- `.call(*args)` - instantiates a command with `args` and executes it immediately:
+- `.call(*attributes)` - instantiates a service with `attributes` and executes it immediately:
 ```rb
-command = MyCommand.(:foo, bar: :baz) # => is the same as:
-# command = MyCommand.new(:foo, bar: :baz).execute
+service = MyService.(:foo, bar: :baz) # => is the same as:
+# service = MyService.new(:foo, bar: :baz).execute
 ```
 
 - `[](*args)` - instantiates a service with `args`, executes it and returns it's execution result:
 ```rb
-result = MyCommand[:foo, bar: :baz] # => is the same as
-# result = MyCommand.new(:foo, bar: :baz).execute.result
+result = MyService[:foo, bar: :baz] # => is the same as
+# result = MyService.new(:foo, bar: :baz).execute.result
 ```
